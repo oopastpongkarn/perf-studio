@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Perf Studio</title>
+<style>
+:root{--bg:#f6f6f3;--panel:#fff;--ink:#222;--mute:#777;--line:#e4e4df;--acc:#2f6fed;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17171a;--panel:#212125;--ink:#eee;--mute:#999;--line:#34343a;--acc:#6b9bff}}
+:root[data-theme="dark"]{--bg:#17171a;--panel:#212125;--ink:#eee;--mute:#999;--line:#34343a;--acc:#6b9bff}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+h1{font-size:16px;margin:0;font-weight:600}
+button,.btn{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+button:hover,.btn:hover{border-color:var(--acc)}button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+main{display:grid;grid-template-columns:270px 1fr;gap:16px;padding:16px;max-width:1400px;margin:auto}
+#ctl{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:4px 14px 10px;align-self:start}
+#ctl h3{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:14px 0 6px}
+#ctl label{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px;margin:6px 0}
+#ctl input[type=range]{width:100%;accent-color:var(--acc)}
+#ctl input[type=number],#ctl select{width:90px;font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:3px 6px}
+#ctl input[type=color]{width:40px;height:26px;border:1px solid var(--line);border-radius:6px;background:none;padding:1px}
+.v{color:var(--mute);font-variant-numeric:tabular-nums}
+.panes{display:grid;grid-template-columns:1fr 1fr;gap:16px;min-width:0;position:sticky;top:calc(8px + env(safe-area-inset-top,0px));align-self:start;z-index:5}
+.pane{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px}
+.bar small{color:var(--mute);margin-left:auto}
+.bar input[type=range]{width:90px;accent-color:var(--acc)}
+.stage{display:flex;justify-content:center;background:var(--bg);border-radius:8px;padding:8px;overflow:auto}
+#src{max-width:100%;max-height:calc(100vh - 150px);height:auto;touch-action:none;background:#fff;box-shadow:0 0 0 1px var(--line)}
+#prev{display:flex;justify-content:center;width:100%}#prev svg{max-width:100%;max-height:calc(100vh - 150px);height:auto}
+#toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:20px;opacity:0;transition:opacity .2s;pointer-events:none}
+@media(max-width:900px){main{grid-template-columns:1fr;padding:8px}.panes{order:-1;gap:8px}.pane{padding:8px}.bar small{display:none}#src,#prev svg{max-height:30vh}}
+</style></head><body>
+<header><h1>Perf Studio</h1>
+<div class="bar" style="margin:0"><small id="stat" style="margin:0 8px 0 0"></small>
+<button id="bShuf">Shuffle</button><button id="bSave">Save project</button><label class="btn">Open project<input id="fOpen" type="file" accept=".json" hidden></label>
+<button id="bSvg">Export SVG</button><button id="bPng">Export PNG</button></div></header>
+<main>
+<div id="ctl"></div>
+<div class="panes">
+<div class="pane"><div class="bar"><button id="mImg" class="on">Image</button><button id="mDraw">Draw</button>
+<span id="tImg"><label class="btn">Choose image<input id="fImg" type="file" accept="image/*" hidden></label></span>
+<span id="tDraw" class="bar" style="display:none;margin:0"><button id="tPen" class="on">Pen</button><button id="tEr">Eraser</button>
+<input id="bSize" type="range" min="1" max="40" value="6" title="Size"><input id="bDens" type="range" min="5" max="100" value="100" title="Density"><button id="bUndo">Undo</button><button id="bClear">Clear</button></span></div>
+<div class="stage"><canvas id="src"></canvas></div></div>
+<div class="pane"><div class="bar"><b>Preview</b><small>Holes show the backdrop color</small></div><div class="stage"><div id="prev"></div></div></div>
+</div></main><div id="toast"></div>
+<script>
+const $=s=>document.querySelector(s);
+const S={W:160,H:200,margin:5,sheet:'#e8dfcf',back:'#ffffff',pattern:'hex',spacing:4,gridAngle:0,jitter:0,shape:'circle',variable:true,min:10,max:85,thr:.5,rot:0,contrast:1.2,invert:false,fit:'contain',seed:1,len:2.5,thick:60,gap:30,dir:'fixed',dropout:0,noise:0,rcvar:0,aspect:1,run:6,xs:1,bcut:.04,bgOn:false,bpattern:'grid',bspacing:3,bsize:40,bshape:'circle',bangle:0,brot:0,bdir:'fixed',blen:2.5,bthick:60,bgap:30,baspect:1,bxs:1,brun:6,bjitter:0,bnoise:0,bdrop:0};
+let mode='image',img=null,imgURL=null,strokes=[],brush={tool:'pen'},imgData=null,K=1,raf=0,saveT=0,cur=null;
+const SH=['circle','square','diamond','triangle','hexagon','star','slot','cross','line','dash-dot','dot-line-dot','line-dot-line','beads'];
+const C=[['Sheet',[['W','Width (mm)','number',20,600,1],['H','Height (mm)','number',20,600,1],['margin','Margin (mm)','range',0,30,1],['sheet','Sheet color','color'],['back','Backdrop','color']]],
+['Pattern',[['pattern','Layout','select',['hex','grid','brick','streaks','radial','organic','random']],['spacing','Spacing (mm)','range',1.5,20,.1],['gridAngle','Pattern angle','range',0,90,1],['jitter','Jitter %','range',0,100,1],['aspect','Row stretch','range',.3,5,.05],['xs','Column stretch','range',.3,4,.05],['run','Streak max length','range',2,20,1]]],
+['Holes',[['shape','Shape','select',SH],['variable','Size follows tone','check'],['min','Min size %','range',0,100,1],['max','Max size %','range',10,100,1],['thr','Cut-off tone','range',0,1,.01],['rot','Hole rotation','range',0,180,1],['dir','Direction','select',['fixed','rand 90°','rand 4 ways','free']],['len','Line length ×','range',.5,6,.1],['thick','Line thickness %','range',10,100,1],['gap','Part gap %','range',-50,500,1]]],
+['Variation',[['noise','Size noise %','range',0,100,1],['rcvar','Row/column variation %','range',0,100,1],['dropout','Dropout %','range',0,90,1],['seed','Random seed','number',1,9999,1]]],
+['Tone',[['contrast','Contrast','range',.2,4,.05],['invert','Invert','check'],['fit','Image fit','select',['contain','cover']]]],
+['Background layer',[['bgOn','Fill empty areas','check'],['bcut','Empty below tone','range',0,.9,.01],['bpattern','Layout','select',['hex','grid','brick','streaks','radial','organic','random']],['bspacing','Spacing (mm)','range',1,20,.1],['bsize','Hole size %','range',5,100,1],['bshape','Shape','select',SH],['bangle','Pattern angle','range',0,90,1],['brot','Hole rotation','range',0,180,1],['bdir','Direction','select',['fixed','rand 90°','rand 4 ways','free']],['blen','Line length ×','range',.5,6,.1],['bthick','Line thickness %','range',10,100,1],['bgap','Part gap %','range',-50,500,1],['baspect','Row stretch','range',.3,5,.05],['bxs','Column stretch','range',.3,4,.05],['brun','Streak max length','range',2,20,1],['bjitter','Jitter %','range',0,100,1],['bnoise','Size noise %','range',0,100,1],['bdrop','Dropout %','range',0,90,1]]]];
+(function(){const p=$('#ctl');C.forEach(([g,it])=>{let h='<h3>'+g+'</h3>';it.forEach(([k,l,t,a,b,c])=>{h+='<label>'+l+(t==='range'?'<span class="v" id="v_'+k+'"></span><input type="range" data-k="'+k+'" min="'+a+'" max="'+b+'" step="'+c+'">':t==='number'?'<input type="number" data-k="'+k+'" min="'+a+'" max="'+b+'" step="'+c+'">':t==='select'?'<select data-k="'+k+'">'+a.map(o=>'<option>'+o+'</option>').join('')+'</select>':t==='check'?'<input type="checkbox" data-k="'+k+'">':'<input type="color" data-k="'+k+'">')+'</label>'});p.insertAdjacentHTML('beforeend',h)})})();
+function setUI(){document.querySelectorAll('[data-k]').forEach(e=>{const v=S[e.dataset.k];if(e.type==='checkbox')e.checked=v;else e.value=v;const l=$('#v_'+e.dataset.k);if(l)l.textContent=v})}
+$('#ctl').addEventListener('input',e=>{const t=e.target,k=t.dataset.k;if(!k)return;S[k]=t.type==='checkbox'?t.checked:(t.type==='range'||t.type==='number')?+t.value:t.value;const l=$('#v_'+k);if(l)l.textContent=t.value;upd()});
+function toast(m){const t=$('#toast');t.textContent=m;t.style.opacity=1;clearTimeout(t._t);t._t=setTimeout(()=>t.style.opacity=0,2200)}
+function upd(){cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{drawSrc();render();clearTimeout(saveT);saveT=setTimeout(autosave,700)})}
+function drawSrc(){const c=$('#src'),W=S.W,H=S.H;K=800/Math.max(W,H);c.width=Math.round(W*K);c.height=Math.round(H*K);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+if(mode==='image'){if(img){const f=(S.fit==='cover'?Math.max:Math.min)(c.width/img.width,c.height/img.height),w=img.width*f,h=img.height*f;x.drawImage(img,(c.width-w)/2,(c.height-h)/2,w,h)}else{const g=x.createRadialGradient(c.width/2,c.height/2,0,c.width/2,c.height/2,Math.max(c.width,c.height)/2);g.addColorStop(0,'#000');g.addColorStop(1,'#fff');x.fillStyle=g;x.fillRect(0,0,c.width,c.height)}}
+else{x.lineCap=x.lineJoin='round';[...strokes,...(cur?[cur]:[])].forEach(s=>{x.strokeStyle=s.col;x.lineWidth=s.size*K;x.beginPath();s.p.forEach(([a,b],i)=>i?x.lineTo(a*K,b*K):x.moveTo(a*K,b*K));if(s.p.length===1)x.lineTo(s.p[0][0]*K+.01,s.p[0][1]*K);x.stroke()})}
+imgData=x.getImageData(0,0,c.width,c.height)}
+function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function pts(){const{W,H,margin:m,spacing:s,pattern:p,gridAngle:ga}=S,o=[],cx=W/2,cy=H/2,R=Math.hypot(W,H)/2,A=ga*Math.PI/180;
+if(p==='radial'){for(let r=0;r<=R;r+=s){const n=r?Math.max(1,Math.round(2*Math.PI*r/s)):1,sh=Math.round(r/s)%2?Math.PI/n:0;for(let i=0;i<n;i++){const a=i/n*6.2832+A+sh;o.push([cx+r*Math.cos(a),cy+r*Math.sin(a),1,Math.round(r/s),i])}}}
+else if(p==='random'||p==='organic'){const r=rng(S.seed*13+3),n=Math.round(W*H/(s*s));if(p==='random')for(let i=0;i<n;i++)o.push([r()*W,r()*H,1,i,i]);else{const q=s*.8,cs=q/1.42,g=new Map();for(let t=0;t<n*8;t++){const x=r()*W,y=r()*H,gx=Math.floor(x/cs),gy=Math.floor(y/cs);let ok=1;for(let a=-2;a<=2&&ok;a++)for(let b=-2;b<=2;b++){const v=g.get((gx+a)+','+(gy+b));if(v&&Math.hypot(v[0]-x,v[1]-y)<q){ok=0;break}}if(ok){g.set(gx+','+gy,[x,y]);o.push([x,y,1,gx,gy])}}}}
+else{const st=p!=='grid',rs=s*S.aspect*(p==='hex'?.866:1),c=Math.cos(A),sn=Math.sin(A),nj=Math.ceil(R/rs)+1,sx=s*S.xs,ni=Math.ceil(R/sx)+1,r=rng(S.seed*17+5),P=(x,y,l,i,j)=>o.push([cx+x*c-y*sn,cy+x*sn+y*c,l,i,j]);for(let j=-nj;j<=nj;j++){const off=st&&(j&1)?sx/2:0;if(p==='streaks'){let i=-ni;while(i<=ni){const L=1+Math.floor(r()*S.run);P((i+(L-1)/2)*sx,j*rs,L,i,j);i+=L+1}}else for(let i=-ni;i<=ni;i++)P(i*sx+off,j*rs,1,i,j)}}
+return o.filter(([x,y])=>x>=m&&x<=W-m&&y>=m&&y<=H-m)}
+function poly(x,y,r,n,off,R){let p='';for(let i=0;i<n;i++){const a=off+R+i*6.2832/n;p+=(x+r*Math.cos(a)).toFixed(2)+','+(y+r*Math.sin(a)).toFixed(2)+' '}return'<polygon points="'+p+'"/>'}
+function shape(t,x,y,d,rot){const r=d/2,R=rot*Math.PI/180,f=v=>v.toFixed(2);
+switch(t){case'circle':return'<circle cx="'+f(x)+'" cy="'+f(y)+'" r="'+f(r)+'"/>';
+case'square':return poly(x,y,r*1.414,4,Math.PI/4,R);case'diamond':return poly(x,y,r*1.2,4,0,R);case'triangle':return poly(x,y,r*1.2,3,-Math.PI/2,R);case'hexagon':return poly(x,y,r,6,0,R);
+case'star':{let p='';for(let i=0;i<10;i++){const a=-Math.PI/2+R+i*Math.PI/5,q=i%2?r*.45:r*1.1;p+=f(x+q*Math.cos(a))+','+f(y+q*Math.sin(a))+' '}return'<polygon points="'+p+'"/>'}
+case'slot':{const w=d*1.8,h=d*.5;return'<rect x="'+f(x-w/2)+'" y="'+f(y-h/2)+'" width="'+f(w)+'" height="'+f(h)+'" rx="'+f(h/2)+'" transform="rotate('+rot+' '+f(x)+' '+f(y)+')"/>'}
+case'cross':{const q=r*.38,b=[[-q,-r],[q,-r],[q,-q],[r,-q],[r,q],[q,q],[q,r],[-q,r],[-q,q],[-r,q],[-r,-q],[-q,-q]],c=Math.cos(R),s=Math.sin(R);return'<polygon points="'+b.map(([u,v])=>f(x+u*c-v*s)+','+f(y+u*s+v*c)).join(' ')+'"/>'}}}
+const CP={line:'L','dash-dot':'Lo','dot-line-dot':'oLo','line-dot-line':'LoL',beads:'oso'};
+function comp(t,x,y,d,rot,len){const q=CP[t],R=rot*Math.PI/180,u=Math.cos(R),v=Math.sin(R),g=d*S.gap/100,Ln=len||d*S.len,th=d*S.thick/100,w=[],f=a=>a.toFixed(2);let tot=-g;for(const k of q){const l=k==='L'?Ln:k==='o'?d:d*.55;w.push(l);tot+=l+g}let p=-tot/2,out='';q.split('').forEach((k,i)=>{const l=w[i],c=p+l/2,cx=x+c*u,cy=y+c*v;p+=l+g;out+=k==='L'?'<rect x="'+f(cx-l/2)+'" y="'+f(cy-th/2)+'" width="'+f(l)+'" height="'+f(th)+'" rx="'+f(th/2)+'" transform="rotate('+f(rot)+' '+f(cx)+' '+f(cy)+')"/>':'<circle cx="'+f(cx)+'" cy="'+f(cy)+'" r="'+f(l/2)+'"/>'});return out}
+function lay(){const{W,H,spacing:s}=S,r=rng(S.seed*7),hs=(a,b)=>{let t=Math.imul(a*374761393+b*668265263+S.seed*2246822519|0,1274126177);t^=t>>>13;return((Math.imul(t,1103515245)>>>0)%1000)/1000},w=imgData.width,h=imgData.height,D=imgData.data;let out='',n=0;
+for(const[x0,y0,L,pi,pj]of pts()){const jx=r()-.5,jy=r()-.5,rn=r(),rd=r(),rq=r(),x=x0+jx*S.jitter/100*s,y=y0+jy*S.jitter/100*s;
+const ix=Math.min(w-1,Math.max(0,Math.floor(x*K))),iy=Math.min(h-1,Math.max(0,Math.floor(y*K)));
+let cv=1-D[(iy*w+ix)*4]/255;cv=Math.min(1,Math.max(0,(cv-.5)*S.contrast+.5));if(S.invert)cv=1-cv;if(S._bl&&!S._bl(cv))continue;
+let pc;if(S.variable){if(cv<S.bcut)continue;pc=S.min+(S.max-S.min)*cv}else{if(cv<S.thr)continue;pc=S.max}
+if(rq*100<S.dropout)continue;pc*=1-S.noise/100*rn;pc*=1-S.rcvar/100*(hs(pi,1)+hs(pj,2))/2;const d=s*pc/100;if(d<.15)continue;const dm=S.dir,ro=S.rot+(dm==='rand 90°'?(rd<.5?0:90):dm==='rand 4 ways'?Math.floor(rd*4)*90:dm==='free'?rd*360:0);out+=L>1?comp('line',x,y,d,S.gridAngle+ro,(L-1)*s*S.xs+d*S.thick/100):CP[S.shape]?comp(S.shape,x,y,d,ro):shape(S.shape,x,y,d,ro);n++}
+return{out,n}}
+function build(exp){const{W,H}=S;let q=lay(),out=q.out,n=q.n;if(S.bgOn){const mv=S.variable,mt=S.thr,mc=S.bcut,ov={pattern:S.bpattern,spacing:S.bspacing,gridAngle:S.bangle,jitter:S.bjitter,shape:S.bshape,variable:false,thr:0,max:S.bsize,rot:S.brot,dir:S.bdir,len:S.blen,thick:S.bthick,gap:S.bgap,noise:S.bnoise,dropout:S.bdrop,rcvar:0,aspect:S.baspect,xs:S.bxs,run:S.brun,seed:S.seed+101,_bl:cv=>mv?cv<mc:cv<mt},bk={};for(const k in ov){bk[k]=S[k];S[k]=ov[k]}try{const B=lay();out+=B.out;n+=B.n}finally{Object.assign(S,bk)}}
+const sz=exp?' width="'+W+'mm" height="'+H+'mm"':'';
+const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+W+' '+H+'"'+sz+'>'+(exp?'<rect width="'+W+'" height="'+H+'" fill="none" stroke="#000" stroke-width=".2"/><g fill="#000">':'<rect width="'+W+'" height="'+H+'" fill="'+S.sheet+'"/><g fill="'+S.back+'">')+out+'</g></svg>';
+return{svg,n}}
+function render(){const b=build(false);$('#prev').innerHTML=b.svg;$('#stat').textContent=b.n.toLocaleString()+' holes · '+S.W+'×'+S.H+' mm'}
+async function dl(name,data){try{const d=window.claude&&await claude.use('downloads');if(d){await d.save({filename:name,data});return}}catch(e){if(e&&e.code==='declined')return;toast('Could not save');return}
+const a=document.createElement('a'),u=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)}
+$('#bShuf').onclick=()=>{S.seed=1+Math.floor(Math.random()*9999);setUI();upd()};
+$('#bSvg').onclick=()=>dl('perforation.svg',build(true).svg);
+$('#bPng').onclick=()=>{const svg=build(false).svg,i=new Image();i.onload=()=>{const c=document.createElement('canvas');c.width=2000;c.height=Math.round(2000*S.H/S.W);const x=c.getContext('2d');x.fillStyle=S.back;x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);c.toBlob(b=>dl('perforation.png',b))};i.onerror=()=>toast('PNG failed');i.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)};
+const snap=()=>JSON.stringify({S,strokes,imgURL,mode});
+function load(o){Object.assign(S,o.S||{});strokes=o.strokes||[];imgURL=o.imgURL||null;mode=o.mode||'image';setUI();setMode(mode,true);if(imgURL){const i=new Image();i.onload=()=>{img=i;upd()};i.src=imgURL}else{img=null;upd()}}
+function autosave(){try{localStorage.setItem('perfstudio.v1',snap());$('#stat').title='Autosaved in this browser'}catch(e){}}
+$('#bSave').onclick=()=>dl('perf-project.json',snap());
+$('#fOpen').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{load(JSON.parse(t));toast('Project opened')}catch(x){toast('Not a valid project file')}});e.target.value=''};
+$('#fImg').onchange=e=>{const f=e.target.files[0];if(!f)return;const i=new Image(),u=URL.createObjectURL(f);i.onload=()=>{const k=Math.min(1,1400/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);imgURL=c.toDataURL('image/jpeg',.88);img=i;URL.revokeObjectURL(u);upd()};i.src=u;e.target.value=''};
+function setMode(m,quiet){mode=m;$('#mImg').classList.toggle('on',m==='image');$('#mDraw').classList.toggle('on',m==='draw');$('#tImg').style.display=m==='image'?'':'none';$('#tDraw').style.display=m==='draw'?'flex':'none';if(!quiet)upd()}
+$('#mImg').onclick=()=>setMode('image');$('#mDraw').onclick=()=>setMode('draw');
+$('#tPen').onclick=()=>{brush.tool='pen';$('#tPen').classList.add('on');$('#tEr').classList.remove('on')};
+$('#tEr').onclick=()=>{brush.tool='eraser';$('#tEr').classList.add('on');$('#tPen').classList.remove('on')};
+$('#bUndo').onclick=()=>{strokes.pop();upd()};$('#bClear').onclick=()=>{strokes=[];upd()};
+const cv=$('#src');
+const pos=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/r.width*S.W,(e.clientY-r.top)/r.height*S.H]};
+cv.onpointerdown=e=>{if(mode!=='draw')return;cv.setPointerCapture(e.pointerId);const v=Math.round(255*(1-$('#bDens').value/100));cur={size:+$('#bSize').value,col:brush.tool==='eraser'?'#fff':'rgb('+v+','+v+','+v+')',p:[pos(e)]};upd()};
+cv.onpointermove=e=>{if(!cur)return;cur.p.push(pos(e));upd()};
+cv.onpointerup=cv.onpointercancel=()=>{if(cur){strokes.push(cur);cur=null;upd()}};
+try{const o=JSON.parse(localStorage.getItem('perfstudio.v1')||'null');if(o)load(o);else{setUI();upd()}}catch(e){setUI();upd()}
+</script></body></html>
